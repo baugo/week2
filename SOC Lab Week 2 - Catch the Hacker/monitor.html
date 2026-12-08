@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Security Monitor - BAU Grade Portal</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: "Segoe UI", system-ui, sans-serif; color: #e6ecff;
+         background: radial-gradient(ellipse at top, #1b2a55 0%, #0a1024 60%, #05081a 100%); overflow-x: hidden; }
+  body.alarm { animation: alarm 0.6s ease-in-out 6; }
+  @keyframes alarm { 50% { background: radial-gradient(ellipse at top, #7a1020 0%, #2a0610 70%, #12030a 100%); } }
+  header { display: flex; align-items: center; gap: 14px; padding: 16px 28px; border-bottom: 1px solid #22305c; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .5px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #8fe3a1; }
+  .live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #3ddc6b; box-shadow: 0 0 10px #3ddc6b; animation: blink 1.2s infinite; }
+  .live.down { color: #ff8a8a; } .live.down::before { background: #ff4d4d; box-shadow: 0 0 10px #ff4d4d; }
+  @keyframes blink { 50% { opacity: .3; } }
+  .shieldstate { margin-left: auto; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; background: #3a1420; color: #ff9aa8; border: 1px solid #6b2333; }
+  .shieldstate.on { background: #0f2f3a; color: #7fe7ff; border-color: #1f6f86; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 18px 28px 0; }
+  .stat { background: rgba(255,255,255,.04); border: 1px solid #22305c; border-radius: 14px; padding: 12px 16px; }
+  .stat b { display: block; font-size: 30px; line-height: 1.1; }
+  .stat span { font-size: 13px; color: #9fb0dc; }
+  .stat.red b { color: #ff6b81; } .stat.blue b { color: #7fe7ff; } .stat.gold b { color: #ffc966; }
+
+  .stage { position: relative; height: 340px; margin: 18px 28px; border-radius: 18px; border: 1px solid #22305c;
+           background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,0)); overflow: hidden; }
+  .grid { position: absolute; inset: 0; background-image: linear-gradient(#16224a 1px, transparent 1px), linear-gradient(90deg, #16224a 1px, transparent 1px);
+          background-size: 40px 40px; opacity: .35; }
+  .actor { position: absolute; top: 50%; transform: translateY(-50%); text-align: center; z-index: 2; }
+  .actor .icon { font-size: 84px; line-height: 1; filter: drop-shadow(0 0 18px rgba(255,80,110,.45)); }
+  .actor .name { margin-top: 6px; font-weight: 700; font-size: 15px; }
+  .actor .sub { font-size: 12px; color: #9fb0dc; }
+  #attacker { left: 36px; }
+  #attacker.firing .icon { animation: shake .15s 3; }
+  @keyframes shake { 25% { transform: translateX(-4px) rotate(-4deg); } 75% { transform: translateX(4px) rotate(4deg); } }
+  #school { right: 56px; }
+  #school .icon { filter: drop-shadow(0 0 18px rgba(120,170,255,.5)); }
+  #door { position: absolute; right: 44px; bottom: -8px; font-size: 34px; }
+  #shield { position: absolute; right: 8px; top: 50%; width: 230px; height: 230px; margin-top: -115px; border-radius: 50%; z-index: 1;
+            border: 3px solid rgba(127,231,255,.0); transition: all .5s; }
+  #shield.on { border-color: rgba(127,231,255,.35); box-shadow: 0 0 30px rgba(127,231,255,.15) inset; }
+  #shield.up { border-color: #7fe7ff; box-shadow: 0 0 50px rgba(127,231,255,.6), 0 0 60px rgba(127,231,255,.35) inset;
+               background: radial-gradient(circle, rgba(127,231,255,.08), rgba(127,231,255,.18)); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 80px rgba(127,231,255,.8), 0 0 70px rgba(127,231,255,.45) inset; } }
+
+  .key { position: absolute; left: 140px; font-size: 26px; z-index: 3; transition: left .8s cubic-bezier(.3,.7,.4,1), top .8s ease, opacity .4s, transform .4s; }
+  .fx { position: absolute; font-size: 30px; z-index: 4; animation: pop .9s forwards; pointer-events: none; }
+  @keyframes pop { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6) translateY(-30px); opacity: 0; } }
+  .walker { position: absolute; bottom: 18px; left: 40%; font-size: 30px; z-index: 3; transition: left 1.6s ease, opacity .5s; }
+
+  #banner { position: absolute; left: 50%; top: 18px; transform: translate(-50%, -140%); padding: 12px 26px; border-radius: 12px;
+            font-size: 20px; font-weight: 800; letter-spacing: .4px; z-index: 5; transition: transform .4s, opacity .4s; white-space: nowrap; opacity: 0; }
+  #banner.show { transform: translate(-50%, 0); opacity: 1; }
+  #banner.bad { background: #ff2e55; color: #fff; box-shadow: 0 0 40px rgba(255,46,85,.7); }
+  #banner.good { background: #19c37d; color: #04220f; box-shadow: 0 0 40px rgba(25,195,125,.6); }
+  #banner.info { background: #2b3f80; color: #fff; }
+
+  #gradecard { position: absolute; right: 270px; top: 30px; background: #fff; color: #1c2d5a; border-radius: 12px; padding: 10px 16px;
+               font-weight: 700; box-shadow: 0 8px 30px rgba(0,0,0,.4); z-index: 4; opacity: 0; transform: translateY(-10px); transition: all .4s; }
+  #gradecard.show { opacity: 1; transform: none; }
+  #gradecard .old { color: #9b1c1c; text-decoration: line-through; } #gradecard .new { color: #1e8449; font-size: 22px; }
+
+  .bottom { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; padding: 0 28px 28px; }
+  .panel { background: rgba(255,255,255,.04); border: 1px solid #22305c; border-radius: 14px; padding: 12px 16px; }
+  .panel h2 { margin: 0 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: #9fb0dc; }
+  #log { font-family: Consolas, "Courier New", monospace; font-size: 13px; height: 190px; overflow: hidden; }
+  #log div { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.04); animation: slidein .3s; }
+  @keyframes slidein { from { opacity: 0; transform: translateX(-12px); } }
+  .t { color: #6f80b3; } .e-bad { color: #ff6b81; } .e-good { color: #6ee7a0; } .e-blue { color: #7fe7ff; } .e-gold { color: #ffc966; }
+  .legend div { margin: 6px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>&#128737;&#65039; Security Monitor &middot; BAU Grade Portal</h1>
+  <span class="live" id="live">LIVE</span>
+  <span class="shieldstate" id="shieldstate">Shield OFF</span>
+</header>
+
+<div class="stats">
+  <div class="stat"><b id="s-tries">0</b><span>Password guesses</span></div>
+  <div class="stat red"><b id="s-breach">0</b><span>Break-ins</span></div>
+  <div class="stat blue"><b id="s-blocked">0</b><span>Blocked by the shield</span></div>
+  <div class="stat gold"><b id="s-grade">F</b><span>Ali's grade in CYS 7500</span></div>
+</div>
+
+<div class="stage" id="stage">
+  <div class="grid"></div>
+  <div class="actor" id="attacker"><div class="icon">&#129302;</div><div class="name">EvilBot</div><div class="sub">password guesser</div></div>
+  <div id="shield"></div>
+  <div class="actor" id="school"><div class="icon">&#127979;</div><div class="name">Grade Portal</div><div class="sub">teacher: mr.smith</div></div>
+  <div id="door">&#128274;</div>
+  <div id="gradecard"></div>
+  <div id="banner"></div>
+</div>
+
+<div class="bottom">
+  <div class="panel"><h2>Event log (what Splunk receives)</h2><div id="log"></div></div>
+  <div class="panel legend"><h2>What you see</h2>
+    <div>&#128273; a password guess flying to the door</div>
+    <div>&#10060; wrong password</div>
+    <div>&#128275; &#128680; the door opened: break-in</div>
+    <div>&#128737;&#65039; the shield: account locked after too many guesses</div>
+    <div>&#129489;&#8205;&#127891; a normal user logging in from a browser</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var stage = document.getElementById("stage");
+  var after = null, tries = 0, breaches = 0, blocked = 0, lane = 0;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function isBot(e) { return /EvilBot/i.test(e.user_agent || ""); }
+  function clock() { return new Date().toLocaleTimeString(); }
+
+  function banner(text, kind, ms) {
+    var b = $("banner");
+    b.textContent = text; b.className = kind + " show";
+    clearTimeout(banner.t); banner.t = setTimeout(function () { b.className = kind; }, ms || 3200);
+  }
+  function logline(text, cls) {
+    var d = document.createElement("div");
+    d.innerHTML = '<span class="t">' + clock() + "</span>  <span class=\"" + cls + "\">" + text + "</span>";
+    var log = $("log"); log.insertBefore(d, log.firstChild);
+    while (log.children.length > 12) log.removeChild(log.lastChild);
+  }
+  function fx(symbol, x, y) {
+    var f = document.createElement("div"); f.className = "fx"; f.textContent = symbol;
+    f.style.left = x + "px"; f.style.top = y + "px"; stage.appendChild(f);
+    setTimeout(function () { f.remove(); }, 900);
+  }
+  function stageWidth() { return stage.clientWidth; }
+
+  // A key flies from EvilBot towards the door; outcome: "fail", "blocked" or "open".
+  function shoot(outcome) {
+    var k = document.createElement("div"); k.className = "key"; k.textContent = "🔑";
+    var y = 120 + ((lane++ % 5) - 2) * 22; k.style.top = y + "px";
+    stage.appendChild(k);
+    $("attacker").classList.remove("firing"); void $("attacker").offsetWidth; $("attacker").classList.add("firing");
+    var stop = outcome === "blocked" ? stageWidth() - 260 : stageWidth() - 150;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { k.style.left = stop + "px"; k.style.top = (outcome === "blocked" ? y : 150) + "px"; }); });
+    setTimeout(function () {
+      if (outcome === "fail") { fx("❌", stop, 150); k.style.opacity = 0; k.style.transform = "translateY(60px) rotate(90deg)"; }
+      if (outcome === "blocked") { fx("💥", stop, y); k.style.left = "180px"; k.style.opacity = 0; }
+      if (outcome === "open") { fx("💥", stop, 150); k.style.opacity = 0; }
+      setTimeout(function () { k.remove(); }, 900);
+    }, 820);
+  }
+  function walker(ok) {
+    var w = document.createElement("div"); w.className = "walker"; w.textContent = "🧑‍🎓";
+    stage.appendChild(w);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { w.style.left = (stageWidth() - 170) + "px"; }); });
+    setTimeout(function () { fx(ok ? "✅" : "❌", stageWidth() - 170, 280); w.style.opacity = 0; }, 1600);
+    setTimeout(function () { w.remove(); }, 2200);
+  }
+  function setShield(lockAfter) {
+    var on = lockAfter > 0;
+    $("shield").classList.toggle("on", on);
+    $("shieldstate").className = "shieldstate" + (on ? " on" : "");
+    $("shieldstate").textContent = on ? "Shield ON: lock after " + lockAfter + " wrong passwords" : "Shield OFF: unlimited guesses";
+  }
+
+  function show(e) {
+    var who = e.user || "-";
+    switch (e.event) {
+      case "login_failure":
+        if (isBot(e)) { tries++; shoot("fail"); } else { walker(false); }
+        logline("login_failure  user=" + who + "  tries_in_a_row=" + e.failures_in_a_row + (isBot(e) ? "  agent=EvilBot" : ""), "e-bad");
+        break;
+      case "login_success":
+        if (isBot(e)) {
+          tries++; shoot("open"); breaches++;
+          setTimeout(function () {
+            $("door").textContent = "🔓"; document.body.classList.remove("alarm"); void document.body.offsetWidth;
+            document.body.classList.add("alarm");
+            banner("🚨 BREACH! EvilBot is in as " + who, "bad", 4500);
+          }, 820);
+        } else { walker(true); }
+        logline("login_success  user=" + who + (isBot(e) ? "  agent=EvilBot  <<< ATTACKER IS IN" : ""), isBot(e) ? "e-bad" : "e-good");
+        break;
+      case "grade_changed":
+        setTimeout(function () {
+          var c = $("gradecard");
+          c.innerHTML = e.student + " &middot; " + e.course + ": <span class='old'>" + e.old_grade + "</span> &rarr; <span class='new'>" + e.new_grade + "</span>";
+          c.className = "show"; $("s-grade").textContent = e.new_grade;
+          if (isBot(e)) banner("✏️ Grade changed by the attacker: " + e.old_grade + " → " + e.new_grade, "bad", 4500);
+        }, 1600);
+        logline("grade_changed  " + e.student + " " + e.old_grade + "->" + e.new_grade + "  by=" + who, "e-gold");
+        break;
+      case "account_locked":
+        $("shield").classList.add("up");
+        setTimeout(function () { $("shield").classList.remove("up"); }, e.minutes * 60000);
+        banner("🛡️ DEFENSE: " + who + " locked after " + e.failures + " wrong passwords", "good", 4500);
+        logline("account_locked  user=" + who + "  minutes=" + e.minutes, "e-blue");
+        break;
+      case "login_blocked":
+        blocked++; if (isBot(e)) { tries++; shoot("blocked"); } else { walker(false); }
+        $("shield").classList.add("up");
+        logline("login_blocked  user=" + who + "  (shield)", "e-blue");
+        break;
+      case "access_denied":
+        logline("access_denied  user=" + who + "  action=" + e.action, "e-bad");
+        break;
+      case "portal_started":
+        $("door").textContent = "🔒"; $("gradecard").className = "";
+        banner("Portal (re)started", "info", 2000);
+        logline("portal_started  lock_after=" + e.lock_after, "e-blue");
+        break;
+    }
+    $("s-tries").textContent = tries; $("s-breach").textContent = breaches; $("s-blocked").textContent = blocked;
+  }
+
+  // Events arrive one after another; spread them out a little so each can be seen.
+  var queue = [];
+  setInterval(function () { if (queue.length) show(queue.shift()); }, 180);
+
+  function poll() {
+    fetch("/api/feed" + (after === null ? "" : "?after=" + after))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        $("live").className = "live"; $("live").textContent = "LIVE";
+        if (after !== null && d.last < after) { after = 0; return; }  // the portal restarted
+        if (after === null) { $("s-grade").textContent = d.ali; }
+        if (after !== null) d.events.forEach(function (e) { queue.push(e); });
+        after = d.events.length ? d.events[d.events.length - 1].id : (after === null ? d.last : after);
+        setShield(d.lock_after);
+      })
+      .catch(function () { $("live").className = "live down"; $("live").textContent = "PORTAL NOT RUNNING"; })
+      .then(function () { setTimeout(poll, 500); });
+  }
+  poll();
+})();
+</script>
+</body>
+</html>
